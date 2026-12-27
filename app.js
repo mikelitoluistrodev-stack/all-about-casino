@@ -220,4 +220,11 @@ function escapeHtml(str) {
   );
 }
 
+// Deep-link support: ?q=<name>&provider=<name> pre-fills the lookup, so a game
+// open at your casino can be checked here in one click (see README bookmarklet).
+const _params = new URLSearchParams(location.search);
+const _initialQuery = _params.get("q");
+if (_initialQuery) els.q.value = _initialQuery;
+const _initialProvider = _params.get("provider");
+
 loadData();

@@ -66,6 +66,24 @@ python3 scripts/build-data.py \
   --out data/slots.json
 ```
 
+## Quick lookup from your casino tab (deep link + bookmarklet)
+
+No casino offers a real-time API for this (and scraping/automating a gambling
+account breaks its terms), but the closest safe workflow is a one-click lookup:
+
+1. On any page, press **Ctrl+D** to bookmark it, name it `Slot lookup`, then
+   edit the bookmark's URL to this bookmarklet:
+   ```
+   javascript:(()=>{const s=(window.getSelection()?.toString()||'').trim();const q=encodeURIComponent(s||prompt('Game name to look up:',''));if(q)location.href='http://localhost:8000/?q='+q;})()
+   ```
+2. At your casino, select the game's name text (or just click the bookmark and
+   type the name when prompted).
+3. This tool opens with the search prefilled — compare its RTP with the RTP
+   shown **inside the game at the casino** (usually the ⓘ/info panel). If they
+   differ, the casino's currently configured RTP is the real one.
+
+Direct deep links also work, e.g. `http://localhost:8000/?q=Gates%20of%20Olympus&provider=Pragmatic%20Play`.
+
 ## Deploy to Vercel (optional)
 
 Import this folder in Vercel as a **static site** with no build command and
