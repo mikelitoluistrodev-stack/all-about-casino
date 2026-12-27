@@ -1,0 +1,186 @@
+// Slot Research — client-side lookup over the free slot.report API.
+// No build step, no API key. Data fetched directly from the browser.
+
+const API = "https://slot.report/api/v1/slots.json";
+const CACHE_KEY = "slotresearch.cache.v1";
+const CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+const VOL_SCORE = { low: 1, medium: 2, high: 3, "very-high": 4, extreme: 5 };
+const VOL_LABEL = { 1: "Low", 2: "Medium", 3: "High", 4: "Very high", 5: "Extreme" };
+const VOL_CLASS = { 1: "v-low", 2: "v-medium", 3: "v-high", 4: "v-high", 5: "v-extreme" };
+
+const els = {
+  status: document.getElementById("status"),
+  q: document.getElementById("q"),
+  provider: document.getElementById("provider"),
+  vol: document.getElementById("vol"),
+  minRtp: document.getElementById("minRtp"),
+  minRtpVal: document.getElementById("minRtpVal"),
+  minWin: document.getElementById("minWin"),
+  minWinVal: document.getElementById("minWinVal"),
+  sort: document.getElementById("sort"),
+  reset: document.getElementById("reset"),
+  count: document.getElementById("count"),
+  results: document.getElementById("results"),
+};
+
+let SLOTS = [];
+
+function setStatus(text, kind) {
+  els.status.textContent = text;
+  els.status.className = "status" + (kind ? " " + kind : "");
+}
+
+async function loadData() {
+  // Try cache first
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Date.now() - parsed.t < CACHE_TTL && Array.isArray(parsed.data) && parsed.data.length) {
+        SLOTS = parsed.data;
+        setStatus(`Loaded ${SLOTS.length} slots (cached)`, "ok");
+        init();
+        return;
+      }
+    }
+  } catch (_) { /* ignore */ }
+
+  setStatus("Fetching live data…");
+  try {
+    const res = await fetch(API, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const json = await res.json();
+    const data = Array.isArray(json) ? json : json.results || [];
+    if (!Array.isArray(data) || !data.length) throw new Error("Empty response");
+    SLOTS = data;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data }));
+    } catch (_) { /* storage may be full/blocked */ }
+    setStatus(`Loaded ${SLOTS.length} slots (live)`, "ok");
+    init();
+  } catch (err) {
+    setStatus("Failed to load data: " + err.message, "error");
+    els.results.innerHTML =
+      '<div class="empty">Could not reach slot.report. Check your internet connection and reload. ' +
+      "If you are opening this file directly and your browser blocks the request, run a local server " +
+      "(see the README) and try again.</div>";
+  }
+}
+
+function init() {
+  // Populate provider dropdown
+  const providers = Array.from(new Set(SLOTS.map((s) => s.provider).filter(Boolean))).sort();
+  for (const p of providers) {
+    const opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = p;
+    els.provider.appendChild(opt);
+  }
+
+  // Wire up events
+  els.q.addEventListener("input", debounce(render, 150));
+  els.provider.addEventListener("change", render);
+  els.vol.addEventListener("change", render);
+  els.sort.addEventListener("change", render);
+  els.minRtp.addEventListener("input", () => { els.minRtpVal.textContent = (+els.minRtp.value).toFixed(1); render(); });
+  els.minWin.addEventListener("input", () => { els.minWinVal.textContent = (+els.minWin.value).toLocaleString(); render(); });
+  els.reset.addEventListener("click", () => {
+    els.q.value = "";
+    els.provider.value = "";
+    els.vol.value = "";
+    els.minRtp.value = 0; els.minRtpVal.textContent = "0";
+    els.minWin.value = 0; els.minWinVal.textContent = "0";
+    els.sort.value = "rtp-desc";
+    render();
+  });
+
+  render();
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+function render() {
+  const q = els.q.value.trim().toLowerCase();
+  const prov = els.provider.value;
+  const maxVol = els.vol.value ? +els.vol.value : null;
+  const minRtp = +els.minRtp.value;
+  const minWin = +els.minWin.value;
+  const sort = els.sort.value;
+
+  let rows = SLOTS.filter((s) => {
+    if (q && !(s.name || "").toLowerCase().includes(q)) return false;
+    if (prov && s.provider !== prov) return false;
+    if (maxVol !== null) {
+      const sc = s.volatility_score != null ? s.volatility_score : (VOL_SCORE[s.volatility] || 0);
+      if (sc > maxVol) return false;
+    }
+    if (s.rtp != null && s.rtp < minRtp) return false;
+    if (minWin > 0 && (s.max_win == null || s.max_win < minWin)) return false;
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    switch (sort) {
+      case "rtp-asc": return (a.rtp || 0) - (b.rtp || 0);
+      case "vol-desc": return volScore(b) - volScore(a);
+      case "win-desc": return (b.max_win || 0) - (a.max_win || 0);
+      case "name-asc": return (a.name || "").localeCompare(b.name || "");
+      case "rtp-desc":
+      default: return (b.rtp || 0) - (a.rtp || 0);
+    }
+  });
+
+  // Cap rendered rows for performance
+  const SHOWN = 300;
+  const total = rows.length;
+  rows = rows.slice(0, SHOWN);
+
+  els.count.textContent = total
+    ? `Showing ${rows.length} of ${total.toLocaleString()} matching slots`
+    : "No slots match your filters";
+
+  if (!rows.length) {
+    els.results.innerHTML = '<div class="empty">No slots match. Try widening your filters.</div>';
+    return;
+  }
+
+  els.results.innerHTML = rows.map(card).join("");
+}
+
+function volScore(s) {
+  if (s.volatility_score != null) return s.volatility_score;
+  return VOL_SCORE[s.volatility] || 0;
+}
+
+function card(s) {
+  const sc = volScore(s);
+  const volBadge = sc
+    ? `<span class="badge ${VOL_CLASS[sc]}">${VOL_LABEL[sc]}</span>`
+    : '<span class="badge">—</span>';
+  const tiers = Array.isArray(s.rtp_tiers) && s.rtp_tiers.length
+    ? `<div class="tiers">RTP tiers: ${s.rtp_tiers.map((t) => t + "%").join(" / ")}</div>`
+    : "";
+  return `
+    <article class="card">
+      <h3>${escapeHtml(s.name || "Unknown")}</h3>
+      <div class="provider">${escapeHtml(s.provider || "")}</div>
+      <div class="stats">
+        <div class="stat"><span class="k">RTP</span><b>${s.rtp != null ? s.rtp + "%" : "—"}</b></div>
+        <div class="stat"><span class="k">Volatility</span><b>${volBadge}</b></div>
+        <div class="stat"><span class="k">Max win</span><b>${s.max_win != null ? s.max_win.toLocaleString() + "×" : "—"}</b></div>
+      </div>
+      ${tiers}
+    </article>`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+}
+
+loadData();

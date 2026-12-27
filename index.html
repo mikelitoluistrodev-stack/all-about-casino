@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slot Research — RTP &amp; Volatility Lookup</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🎰</span>
+      <div>
+        <h1>Slot Research</h1>
+        <p class="tagline">Compare RTP, volatility &amp; max win across thousands of slots</p>
+      </div>
+    </div>
+    <div id="status" class="status">Loading data…</div>
+  </header>
+
+  <div class="disclaimer">
+    ⚠️ <strong>This is a research tool, not a predictor.</strong>
+    RTP and volatility are fixed mathematical properties of a game — they describe long-run behavior over millions of spins,
+    not which slot will pay out next. No tool can predict slot outcomes. Always check the <em>actual</em> RTP configured at your casino,
+    since the same game can run at different RTP tiers. Play responsibly.
+  </div>
+
+  <section class="controls">
+    <div class="field search">
+      <label for="q">Search</label>
+      <input id="q" type="search" placeholder="Game name, e.g. Gates of Olympus" autocomplete="off" />
+    </div>
+
+    <div class="field">
+      <label for="provider">Provider</label>
+      <select id="provider"><option value="">All providers</option></select>
+    </div>
+
+    <div class="field">
+      <label for="vol">Max volatility</label>
+      <select id="vol">
+        <option value="">Any</option>
+        <option value="1">Low</option>
+        <option value="2">Medium</option>
+        <option value="3">High</option>
+        <option value="4">Very high</option>
+        <option value="5">Extreme</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="minRtp">Min RTP: <span id="minRtpVal">0</span>%</label>
+      <input id="minRtp" type="range" min="80" max="99" step="0.1" value="0" />
+    </div>
+
+    <div class="field">
+      <label for="minWin">Min max-win: <span id="minWinVal">0</span>×</label>
+      <input id="minWin" type="range" min="0" max="50000" step="500" value="0" />
+    </div>
+
+    <div class="field">
+      <label for="sort">Sort by</label>
+      <select id="sort">
+        <option value="rtp-desc">RTP (high → low)</option>
+        <option value="rtp-asc">RTP (low → high)</option>
+        <option value="vol-desc">Volatility (high → low)</option>
+        <option value="win-desc">Max win (high → low)</option>
+        <option value="name-asc">Name (A → Z)</option>
+      </select>
+    </div>
+
+    <button id="reset" class="reset" type="button">Reset</button>
+  </section>
+
+  <div id="count" class="count"></div>
+  <main id="results" class="results"></main>
+
+  <footer class="footer">
+    <p>
+      Slot data provided by
+      <!-- Plain link = dofollow by default, satisfying slot.report's free-access attribution requirement -->
+      <a href="https://slot.report" target="_blank" rel="noopener">slot.report</a>
+      — a free, open database of 6,000+ online slots. Data sourced from official provider specifications.
+    </p>
+    <p class="muted">RTP is a long-run statistical average and does not predict individual session results.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
