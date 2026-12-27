@@ -190,6 +190,16 @@ function volScore(s) {
   return VOL_SCORE[s.volatility] || 0;
 }
 
+// Color tier by RTP (house edge). Value/long-run cost only — never a win prediction.
+function rtpTier(rtp) {
+  if (rtp == null) return { cls: "none", label: "No RTP data" };
+  if (rtp >= 98) return { cls: "great", label: "Excellent value" };
+  if (rtp >= 97) return { cls: "good", label: "Good value" };
+  if (rtp >= 96) return { cls: "average", label: "Average" };
+  if (rtp >= 94) return { cls: "poor", label: "Poor value" };
+  return { cls: "bad", label: "Bad value" };
+}
+
 function card(s) {
   const sc = volScore(s);
   const volBadge = sc
