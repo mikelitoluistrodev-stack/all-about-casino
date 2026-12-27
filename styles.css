@@ -197,3 +197,4 @@ input[type="text"]:focus, input[type="number"]:focus { outline: 2px solid var(--
 .sess-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 14px 0 6px; }
 .sess-item { border-top: 1px solid var(--border); padding: 10px 0; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 .sess-item .verdict { font-weight: 600; color: #f4e3b8; }
+.sess-preview { font-size: 13px; color: #f4e3b8; min-height: 18px; margin: 2px 0 4px; }

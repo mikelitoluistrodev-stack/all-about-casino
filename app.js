@@ -39,6 +39,7 @@ const els = {
   sessSummary: document.getElementById("sessSummary"),
   sessList: document.getElementById("sessList"),
   sessClear: document.getElementById("sessClear"),
+  sessPreview: document.getElementById("sessPreview"),
 };
 
 let SLOTS = [];
@@ -251,6 +252,41 @@ function addSession() {
   els.sessReturned.value = "";
 }
 
+// Live preview while typing (local only; nothing is saved until Add session).
+function updateSessPreview() {
+  const game = els.sessGame.value.trim();
+  const spins = els.sessSpins.value ? parseInt(els.sessSpins.value, 10) : null;
+  const turnover = parseFloat(els.sessTurnover.value);
+  const returned = parseFloat(els.sessReturned.value);
+  if (!(turnover > 0) || !(returned >= 0)) { els.sessPreview.textContent = ""; return; }
+  let official = els.sessOfficial.value ? parseFloat(els.sessOfficial.value) : null;
+  const volRaw = els.sessVol.value;
+  let score = volRaw && volRaw !== "unknown" ? parseInt(volRaw, 10) : null;
+  if (game && (official == null || (score == null && volRaw !== "unknown"))) {
+    const hit = SLOTS.find((x) => (x.name || "").toLowerCase() === game.toLowerCase());
+    if (hit) {
+      if (official == null) official = hit.rtp;
+      if (score == null && volRaw !== "unknown") {
+        const sc = volScore(hit);
+        score = sc || null;
+      }
+    }
+  }
+  const sigma = score ? SIGMA_BY_SCORE[score] : 5.6;
+  const ev = evaluateSession({
+    spins: spins > 0 ? spins : null,
+    turnover,
+    returned,
+    official: official != null && !isNaN(official) ? official : null,
+    sigma,
+  });
+  let text = `Preview: your actual RTP ${ev.actualRtp.toFixed(2)}%`;
+  if (official != null && !isNaN(official)) text += ` vs official ${official}%`;
+  if (ev.halfwidthPp != null) text += ` · ±${ev.halfwidthPp.toFixed(1)} pp (95%, ${sampleSizeLabel(spins)})`;
+  text += " — click Add session to save";
+  els.sessPreview.textContent = text;
+}
+
 function init() {
   // Populate provider dropdown
   const providers = Array.from(new Set(SLOTS.map((s) => s.provider).filter(Boolean))).sort();
@@ -294,7 +330,11 @@ function init() {
     opt.label = `${s.name || ""} · ${s.provider || ""}${s.rtp != null ? " · " + s.rtp + "%" : ""}`;
     els.sessGameList.appendChild(opt);
   }
-  els.sessAdd.addEventListener("click", addSession);
+  els.sessAdd.addEventListener("click", () => { addSession(); updateSessPreview(); });
+  [els.sessGame, els.sessSpins, els.sessTurnover, els.sessReturned, els.sessOfficial, els.sessVol].forEach((el) => {
+    el.addEventListener("input", updateSessPreview);
+    el.addEventListener("change", updateSessPreview);
+  });
   els.sessClear.addEventListener("click", () => { saveSessions([]); renderSessions(); });
   renderSessions();
 
