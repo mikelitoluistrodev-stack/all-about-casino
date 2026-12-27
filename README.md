@@ -1,9 +1,10 @@
 # Slot Research — RTP & Volatility Lookup
 
 A zero-dependency browser tool to **research** online slots: search and filter
-~2,900 games by RTP, volatility, and provider. It runs entirely from a local
+~2,900 games by RTP, volatility, and provider, with RTP **color tiers**
+(green = lowest house edge → red = worst value). It runs entirely from a local
 static server — no build step, no API key, and (thanks to a bundled data
-snapshot) it works offline too.
+snapshot that refreshes itself weekly) it works offline too.
 
 > ⚠️ **This is a research/comparison tool, not a predictor.** RTP and volatility
 > are fixed mathematical properties of a game (long-run averages over millions of
@@ -12,16 +13,26 @@ snapshot) it works offline too.
 > is running a scam. Play responsibly.
 
 ## What it does
-- Live search by game name
-- Filter by provider, max volatility, minimum RTP
+- Live search by game name; filter by provider, max volatility, minimum RTP
 - Sort by RTP / volatility / name (max-win sort appears only when the loaded
   dataset actually includes max-win values — see below)
+- **Color tiers by RTP**: ≥98% excellent (green) → 97% good → 96% average →
+  94% poor → <94% bad (red). Color = long-run house edge only; it never
+  predicts wins, and volatility (swing risk) is shown separately per card.
+- **Trust line per card**: when the RTP was source-checked and by whom
+  (official provider vs independent database). Clicking a game's name opens
+  its source record.
+- **Conflict flags**: where two data sources disagree on a game's RTP, the
+  card shows a ⚠ warning with the alternate figure — verify in-game.
 - Volatility is shown only where a source publishes it (498 of 2,881 slots in
-  the bundled snapshot); "—" means *unknown*, not low. Unknown-volatility
-  slots are not excluded by the max-volatility filter.
+  the RTP Ledger/Casino-360 snapshot; more when slot.report enrichment is
+  merged). "—" means *unknown*, not low. Unknown-volatility slots are not
+  excluded by the max-volatility filter.
 
 > Always check the RTP version your casino actually runs — the same game can
 > be configured at different RTPs (e.g. 96.5% / 94.5% / 92.0%) per casino.
+> The in-game ⓘ panel at your casino shows the RTP configured for *your*
+> session; that number overrides everything here.
 
 ## Why bundled data instead of the live slot.report API?
 Originally this app fetched `https://slot.report/api/v1/slots.json` live. In
@@ -36,10 +47,12 @@ API only as a fallback for deployed domains that pass verification.
 
 ## Files
 - `index.html` — markup
-- `styles.css` — styling
+- `styles.css` — styling (incl. RTP color tiers)
 - `app.js` — loads bundled data (fallback: live API), renders results
-- `data/slots.json` — bundled snapshot: 2,881 slots, 20 providers
-- `scripts/build-data.py` — rebuilds the snapshot from the two open datasets
+- `data/slots.json` — bundled snapshot in `{meta, slots}` format; `meta`
+  carries the "data as of" date and source list shown in the status pill
+- `scripts/build-data.py` — merges the open datasets into the snapshot
+- `.github/workflows/refresh-data.yml` — weekly automated refresh (see below)
 - `start.sh` — one-command local server launcher
 
 ## Run on your laptop (no install beyond Python)
@@ -55,14 +68,27 @@ Or equivalently: `python3 -m http.server 8000`
 > `file://` can block same-origin fetches in some browsers. A tiny local
 > server avoids that. (Any static server works — `npx serve`, etc.)
 
-## Refresh the bundled data
+## Refreshing the bundled data (automated)
+
+A **GitHub Actions workflow** (`.github/workflows/refresh-data.yml`) rebuilds
+the snapshot **weekly** (Mondays 03:00 UTC) from all three open sources —
+including slot.report's open data, which Actions runners can reach even though
+some networks/ISPs cannot — and commits `data/slots.json` only when the data
+actually changed. Scheduled runs execute from the default branch (`main`), so
+after this branch is merged the refresh runs automatically; until then it can
+be run manually any time via *Actions → Refresh bundled slot data → Run
+workflow*. On your laptop, just `git pull` to receive refreshed snapshots.
+
+Manual refresh (same result, on your own machine):
 
 ```bash
 git clone https://github.com/rtpledger/rtp-ledger-dataset /tmp/rtpledger
 git clone https://github.com/bagdaer1/slot-rtp-dataset /tmp/bagdaer
+curl -sL -o /tmp/slot-report-werte.json https://slot.report/daten/slot-report-werte.json
 python3 scripts/build-data.py \
   --rtpledger /tmp/rtpledger/rtpledger-slot-rtp.json \
   --casino360 /tmp/bagdaer/data/casino-360-games.json \
+  --slotreport /tmp/slot-report-werte.json \
   --out data/slots.json
 ```
 
@@ -106,11 +132,13 @@ Bundled snapshot (`data/slots.json`), merged by `scripts/build-data.py`:
   four-level volatility classification, enriched onto matching slots and
   added for 256 further slots (dataset updated 2026-10-01). CC BY 4.0.
   Attribution: *Casino-360, https://www.casino-360.com/data*.
-
-Neither open CC BY dataset carries **max-win** values, so the bundled
-snapshot has none and the app hides the max-win filter/sort for it. They
-reappear automatically if the live slot.report API fallback loads (deployed,
-domain-verified site only).
+- **slot.report open data** ([slot.report/daten](https://slot.report/daten/)) —
+  volatility, max-win and hit-frequency enrichment for ~600 slots, each value
+  with its own source and check date. CC BY 4.0.
+  Attribution: *Source: slot.report, CC BY 4.0*. (Merged by the weekly
+  Actions refresh; depending when the snapshot was built, max-win/hit-freq
+  coverage may still be partial — the app shows those stats only where data
+  exists.)
 
 Live fallback (optional): the free [slot.report API](https://slot.report/api/)
 — 6,000+ slots — requires domain verification with an in-body dofollow link

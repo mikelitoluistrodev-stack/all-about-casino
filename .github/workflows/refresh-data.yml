@@ -1,0 +1,62 @@
+name: Refresh bundled slot data
+
+# Weekly rebuild of data/slots.json from the CC BY open datasets.
+# Only commits when the rebuilt snapshot actually differs: the build's
+# "data as of" date is derived from source evidence dates, so unchanged
+# inputs produce an unchanged file.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch open datasets
+        run: |
+          git clone --depth 1 https://github.com/rtpledger/rtp-ledger-dataset "$RUNNER_TEMP/rtpledger"
+          git clone --depth 1 https://github.com/bagdaer1/slot-rtp-dataset "$RUNNER_TEMP/bagdaer"
+
+      - name: Fetch slot.report open data (optional enrichment)
+        continue-on-error: true
+        run: |
+          curl -sL --retry 3 --fail \
+            -A "Mozilla/5.0 (slot-research data refresh; github actions)" \
+            -o "$RUNNER_TEMP/slot-report-werte.json" \
+            https://slot.report/daten/slot-report-werte.json
+
+      - name: Build snapshot
+        run: |
+          ARGS="--rtpledger $RUNNER_TEMP/rtpledger/rtpledger-slot-rtp.json --casino360 $RUNNER_TEMP/bagdaer/data/casino-360-games.json --out data/slots.json"
+          if [ -s "$RUNNER_TEMP/slot-report-werte.json" ]; then
+            ARGS="$ARGS --slotreport $RUNNER_TEMP/slot-report-werte.json"
+          fi
+          python3 scripts/build-data.py $ARGS
+
+      - name: Commit refreshed data
+        run: |
+          if git diff --quiet -- data/slots.json; then
+            echo "Snapshot unchanged - nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/slots.json
+          git commit -m "Refresh bundled slot data (automated weekly)"
+          git push

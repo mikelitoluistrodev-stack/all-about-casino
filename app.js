@@ -6,7 +6,7 @@
 
 const BUNDLED = "data/slots.json";
 const API = "https://slot.report/api/v1/slots.json";
-const CACHE_KEY = "slotresearch.cache.v2";
+const CACHE_KEY = "slotresearch.cache.v3";
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
 const VOL_SCORE = { low: 1, medium: 2, high: 3, "very-high": 4, extreme: 5 };
@@ -46,7 +46,18 @@ async function fetchJson(url) {
 
 function extract(json) {
   if (Array.isArray(json)) return json;
-  return json.results || json.records || json.games || [];
+  return json.results || json.slots || json.records || json.games || [];
+}
+
+function extractMeta(json) {
+  return (!Array.isArray(json) && json && json.meta) || null;
+}
+
+let META = null;
+
+function loadedText(label) {
+  const stamp = META && META.data_as_of ? ` · data as of ${META.data_as_of}` : "";
+  return `Loaded ${SLOTS.length} slots (${label}${stamp})`;
 }
 
 async function loadData() {
@@ -57,7 +68,8 @@ async function loadData() {
       const parsed = JSON.parse(raw);
       if (Date.now() - parsed.t < CACHE_TTL && Array.isArray(parsed.data) && parsed.data.length) {
         SLOTS = parsed.data;
-        setStatus(`Loaded ${SLOTS.length} slots (cached)`, "ok");
+        META = parsed.meta || null;
+        setStatus(loadedText("cached"), "ok");
         init();
         return;
       }
@@ -72,13 +84,15 @@ async function loadData() {
   for (const [url, label] of sources) {
     try {
       setStatus(`Loading data (${label})…`);
-      const data = extract(await fetchJson(url));
+      const json = await fetchJson(url);
+      const data = extract(json);
       if (!Array.isArray(data) || !data.length) throw new Error("Empty response");
       SLOTS = data;
+      META = extractMeta(json);
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data }));
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data, meta: META }));
       } catch (_) { /* storage may be full/blocked */ }
-      setStatus(`Loaded ${SLOTS.length} slots (${label})`, "ok");
+      setStatus(loadedText(label), "ok");
       init();
       return;
     } catch (err) {
@@ -211,17 +225,32 @@ function card(s) {
   const winStat = HAS_MAXWIN
     ? `<div class="stat"><span class="k">Max win</span><b>${s.max_win != null ? s.max_win.toLocaleString() + "×" : "—"}</b></div>`
     : "";
+  const hitStat = s.hit_frequency != null
+    ? `<div class="stat"><span class="k">Hit freq.</span><b>${s.hit_frequency}%</b></div>`
+    : "";
+  const nameHtml = s.url
+    ? `<a class="game-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener" title="Source record">${escapeHtml(s.name || "Unknown")}</a>`
+    : escapeHtml(s.name || "Unknown");
+  const trust = (s.rtp_checked_at || s.rtp_source_status)
+    ? `<div class="trust">✓ RTP checked ${escapeHtml(s.rtp_checked_at || "")}${s.rtp_source_status ? " · " + (s.rtp_source_status === "official" ? "official provider" : "independent database") : ""}</div>`
+    : "";
+  const conflict = s.rtp_alt != null
+    ? `<div class="conflict">⚠ Sources differ: ${escapeHtml(s.rtp_alt)}%${s.rtp_alt_source ? " (" + escapeHtml(s.rtp_alt_source) + ")" : ""} — verify in-game</div>`
+    : "";
   const t = rtpTier(s.rtp);
   return `
     <article class="card tier-${t.cls}">
-      <h3>${escapeHtml(s.name || "Unknown")}</h3>
+      <h3>${nameHtml}</h3>
       <div class="provider">${escapeHtml(s.provider || "")}</div>
       <div class="stats">
         <div class="stat"><span class="k">RTP</span><b class="rtp-val tier-${t.cls}">${s.rtp != null ? s.rtp + "%" : "—"}</b><span class="tier-label tier-${t.cls}">${t.label}</span></div>
         <div class="stat"><span class="k">Volatility</span><b>${volBadge}</b></div>
         ${winStat}
+        ${hitStat}
       </div>
       ${tiers}
+      ${trust}
+      ${conflict}
     </article>`;
 }
 
