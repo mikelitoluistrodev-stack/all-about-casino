@@ -1,8 +1,12 @@
-// Slot Research — client-side lookup over the free slot.report API.
-// No build step, no API key. Data fetched directly from the browser.
+// Slot Research — client-side lookup over open slot data.
+// Primary source: bundled CC BY 4.0 snapshot (data/slots.json, see README).
+// Fallback: live slot.report API (requires a verified domain since 2026-09-04;
+// returns HTTP 403 on localhost, which is why the snapshot is primary).
+// No build step, no API key.
 
+const BUNDLED = "data/slots.json";
 const API = "https://slot.report/api/v1/slots.json";
-const CACHE_KEY = "slotresearch.cache.v1";
+const CACHE_KEY = "slotresearch.cache.v2";
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
 const VOL_SCORE = { low: 1, medium: 2, high: 3, "very-high": 4, extreme: 5 };
@@ -18,17 +22,31 @@ const els = {
   minRtpVal: document.getElementById("minRtpVal"),
   minWin: document.getElementById("minWin"),
   minWinVal: document.getElementById("minWinVal"),
+  fieldMinWin: document.getElementById("fieldMinWin"),
   sort: document.getElementById("sort"),
+  sortWinOpt: document.getElementById("sortWinOpt"),
   reset: document.getElementById("reset"),
   count: document.getElementById("count"),
   results: document.getElementById("results"),
 };
 
 let SLOTS = [];
+let HAS_MAXWIN = true; // set in init() based on loaded dataset coverage
 
 function setStatus(text, kind) {
   els.status.textContent = text;
   els.status.className = "status" + (kind ? " " + kind : "");
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+function extract(json) {
+  if (Array.isArray(json)) return json;
+  return json.results || json.records || json.games || [];
 }
 
 async function loadData() {
@@ -46,26 +64,33 @@ async function loadData() {
     }
   } catch (_) { /* ignore */ }
 
-  setStatus("Fetching live data…");
-  try {
-    const res = await fetch(API, { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const json = await res.json();
-    const data = Array.isArray(json) ? json : json.results || [];
-    if (!Array.isArray(data) || !data.length) throw new Error("Empty response");
-    SLOTS = data;
+  const sources = [
+    [BUNDLED, "bundled snapshot"],
+    [API, "live slot.report API"],
+  ];
+  const errors = [];
+  for (const [url, label] of sources) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data }));
-    } catch (_) { /* storage may be full/blocked */ }
-    setStatus(`Loaded ${SLOTS.length} slots (live)`, "ok");
-    init();
-  } catch (err) {
-    setStatus("Failed to load data: " + err.message, "error");
-    els.results.innerHTML =
-      '<div class="empty">Could not reach slot.report. Check your internet connection and reload. ' +
-      "If you are opening this file directly and your browser blocks the request, run a local server " +
-      "(see the README) and try again.</div>";
+      setStatus(`Loading data (${label})…`);
+      const data = extract(await fetchJson(url));
+      if (!Array.isArray(data) || !data.length) throw new Error("Empty response");
+      SLOTS = data;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data }));
+      } catch (_) { /* storage may be full/blocked */ }
+      setStatus(`Loaded ${SLOTS.length} slots (${label})`, "ok");
+      init();
+      return;
+    } catch (err) {
+      errors.push(`${label}: ${err.message}`);
+    }
   }
+
+  setStatus("Failed to load data", "error");
+  els.results.innerHTML =
+    '<div class="empty">Could not load slot data (' + escapeHtml(errors.join("; ")) + "). " +
+    "Make sure you are viewing this page through the local server (./start.sh) rather than opening the file directly, " +
+    "check your connection, and reload.</div>";
 }
 
 function init() {
@@ -76,6 +101,15 @@ function init() {
     opt.value = p;
     opt.textContent = p;
     els.provider.appendChild(opt);
+  }
+
+  // The bundled CC BY snapshot has no max-win values; hide those controls
+  // unless the loaded dataset actually carries them (live API fallback).
+  const withWin = SLOTS.filter((s) => s.max_win != null).length;
+  HAS_MAXWIN = withWin >= Math.max(10, SLOTS.length * 0.05);
+  if (!HAS_MAXWIN) {
+    if (els.fieldMinWin) els.fieldMinWin.style.display = "none";
+    if (els.sortWinOpt) els.sortWinOpt.remove();
   }
 
   // Wire up events
@@ -164,6 +198,9 @@ function card(s) {
   const tiers = Array.isArray(s.rtp_tiers) && s.rtp_tiers.length
     ? `<div class="tiers">RTP tiers: ${s.rtp_tiers.map((t) => t + "%").join(" / ")}</div>`
     : "";
+  const winStat = HAS_MAXWIN
+    ? `<div class="stat"><span class="k">Max win</span><b>${s.max_win != null ? s.max_win.toLocaleString() + "×" : "—"}</b></div>`
+    : "";
   return `
     <article class="card">
       <h3>${escapeHtml(s.name || "Unknown")}</h3>
@@ -171,14 +208,14 @@ function card(s) {
       <div class="stats">
         <div class="stat"><span class="k">RTP</span><b>${s.rtp != null ? s.rtp + "%" : "—"}</b></div>
         <div class="stat"><span class="k">Volatility</span><b>${volBadge}</b></div>
-        <div class="stat"><span class="k">Max win</span><b>${s.max_win != null ? s.max_win.toLocaleString() + "×" : "—"}</b></div>
+        ${winStat}
       </div>
       ${tiers}
     </article>`;
 }
 
 function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (c) =>
+  return String(str).replace(/[&<>\"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
   );
 }

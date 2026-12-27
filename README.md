@@ -1,8 +1,9 @@
 # Slot Research — RTP & Volatility Lookup
 
 A zero-dependency browser tool to **research** online slots: search and filter
-6,000+ games by RTP, volatility, max win, and provider, using the free
-[slot.report](https://slot.report) API.
+~2,900 games by RTP, volatility, and provider. It runs entirely from a local
+static server — no build step, no API key, and (thanks to a bundled data
+snapshot) it works offline too.
 
 > ⚠️ **This is a research/comparison tool, not a predictor.** RTP and volatility
 > are fixed mathematical properties of a game (long-run averages over millions of
@@ -12,42 +13,88 @@ A zero-dependency browser tool to **research** online slots: search and filter
 
 ## What it does
 - Live search by game name
-- Filter by provider, max volatility, minimum RTP, minimum max-win
-- Sort by RTP / volatility / max win / name
-- Shows the provider-published RTP **tiers** (the same game can run at different
-  RTPs at different casinos — always check the version your casino actually uses)
+- Filter by provider, max volatility, minimum RTP
+- Sort by RTP / volatility / name (max-win sort appears only when the loaded
+  dataset actually includes max-win values — see below)
+- Volatility is shown only where a source publishes it (498 of 2,881 slots in
+  the bundled snapshot); "—" means *unknown*, not low. Unknown-volatility
+  slots are not excluded by the max-volatility filter.
+
+> Always check the RTP version your casino actually runs — the same game can
+> be configured at different RTPs (e.g. 96.5% / 94.5% / 92.0%) per casino.
+
+## Why bundled data instead of the live slot.report API?
+Originally this app fetched `https://slot.report/api/v1/slots.json` live. In
+September 2026 slot.report moved to **domain-verified access**: your site's
+domain is checked for a qualifying in-body dofollow link, and requests from
+unverified domains — including `localhost`, which can never be verified —
+get **HTTP 403**. (A footer link no longer qualifies under their policy.)
+
+So the app now loads a **bundled CC BY 4.0 snapshot** (`data/slots.json`)
+first — it works on `localhost` and offline — and keeps the live slot.report
+API only as a fallback for deployed domains that pass verification.
 
 ## Files
 - `index.html` — markup
 - `styles.css` — styling
-- `app.js` — fetches `https://slot.report/api/v1/slots.json` and renders results
-
-No build step, no npm install, no API key.
+- `app.js` — loads bundled data (fallback: live API), renders results
+- `data/slots.json` — bundled snapshot: 2,881 slots, 20 providers
+- `scripts/build-data.py` — rebuilds the snapshot from the two open datasets
+- `start.sh` — one-command local server launcher
 
 ## Run on your laptop (no install beyond Python)
 
 ```bash
-# From this folder:
-python3 -m http.server 8000
+./start.sh
 # then open http://localhost:8000 in your browser
 ```
 
+Or equivalently: `python3 -m http.server 8000`
+
 > Why a server and not double-clicking the file? Opening `index.html` via
-> `file://` can block the cross-origin fetch in some browsers. A tiny local
+> `file://` can block same-origin fetches in some browsers. A tiny local
 > server avoids that. (Any static server works — `npx serve`, etc.)
 
-## Deploy to Vercel (connected in this workspace)
+## Refresh the bundled data
 
-Just push this folder to a Git repo and import it in Vercel as a **static site**
-with no build command and `index.html` as the entry. Or, from the CLI:
+```bash
+git clone https://github.com/rtpledger/rtp-ledger-dataset /tmp/rtpledger
+git clone https://github.com/bagdaer1/slot-rtp-dataset /tmp/bagdaer
+python3 scripts/build-data.py \
+  --rtpledger /tmp/rtpledger/rtpledger-slot-rtp.json \
+  --casino360 /tmp/bagdaer/data/casino-360-games.json \
+  --out data/slots.json
+```
+
+## Deploy to Vercel (optional)
+
+Import this folder in Vercel as a **static site** with no build command and
+`index.html` as the entry. Or, from the CLI:
 
 ```bash
 npm i -g vercel
 vercel   # follow prompts; it will detect a static site automatically
 ```
 
-## Data source & attribution
-Slot data is fetched live from the free
-[slot.report API](https://slot.report/api/), which aggregates official provider
-specifications. The footer link to slot.report satisfies their free-access
-attribution requirement. Data coverage: RTP ~99%, volatility ~97%, max win ~94%.
+## Data sources & attribution
+
+Bundled snapshot (`data/slots.json`), merged by `scripts/build-data.py`:
+
+- **RTP Ledger** ([rtpledger.com](https://rtpledger.com/data)) — 2,625 slots
+  with provider-published RTP values, source links and check dates
+  (export evidence as of 2026-09-27). CC BY 4.0.
+  Attribution: *RTP Ledger (rtpledger.com)*.
+- **Casino-360** ([casino-360.com/data](https://www.casino-360.com/data)) —
+  four-level volatility classification, enriched onto matching slots and
+  added for 256 further slots (dataset updated 2026-10-01). CC BY 4.0.
+  Attribution: *Casino-360, https://www.casino-360.com/data*.
+
+Neither open CC BY dataset carries **max-win** values, so the bundled
+snapshot has none and the app hides the max-win filter/sort for it. They
+reappear automatically if the live slot.report API fallback loads (deployed,
+domain-verified site only).
+
+Live fallback (optional): the free [slot.report API](https://slot.report/api/)
+— 6,000+ slots — requires domain verification with an in-body dofollow link
+to slot.report (this site's disclaimer paragraph contains one). RTP is a
+long-run statistical average and does not predict individual session results.

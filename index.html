@@ -12,7 +12,7 @@
       <span class="logo">🎰</span>
       <div>
         <h1>Slot Research</h1>
-        <p class="tagline">Compare RTP, volatility &amp; max win across thousands of slots</p>
+        <p class="tagline">Compare RTP &amp; volatility across thousands of slots</p>
       </div>
     </div>
     <div id="status" class="status">Loading data…</div>
@@ -23,6 +23,9 @@
     RTP and volatility are fixed mathematical properties of a game — they describe long-run behavior over millions of spins,
     not which slot will pay out next. No tool can predict slot outcomes. Always check the <em>actual</em> RTP configured at your casino,
     since the same game can run at different RTP tiers. Play responsibly.
+    The figures shown here come from open slot databases such as
+    <a href="https://slot.report" target="_blank" rel="noopener">slot.report</a>,
+    which tracks thousands of games from official provider specifications and is updated daily.
   </div>
 
   <section class="controls">
@@ -53,7 +56,7 @@
       <input id="minRtp" type="range" min="80" max="99" step="0.1" value="0" />
     </div>
 
-    <div class="field">
+    <div class="field" id="fieldMinWin">
       <label for="minWin">Min max-win: <span id="minWinVal">0</span>×</label>
       <input id="minWin" type="range" min="0" max="50000" step="500" value="0" />
     </div>
@@ -64,7 +67,7 @@
         <option value="rtp-desc">RTP (high → low)</option>
         <option value="rtp-asc">RTP (low → high)</option>
         <option value="vol-desc">Volatility (high → low)</option>
-        <option value="win-desc">Max win (high → low)</option>
+        <option value="win-desc" id="sortWinOpt">Max win (high → low)</option>
         <option value="name-asc">Name (A → Z)</option>
       </select>
     </div>
@@ -77,10 +80,13 @@
 
   <footer class="footer">
     <p>
-      Slot data provided by
-      <!-- Plain link = dofollow by default, satisfying slot.report's free-access attribution requirement -->
-      <a href="https://slot.report" target="_blank" rel="noopener">slot.report</a>
-      — a free, open database of 6,000+ online slots. Data sourced from official provider specifications.
+      Slot data (bundled snapshot, works offline):
+      <a href="https://rtpledger.com/data" target="_blank" rel="noopener">RTP Ledger (rtpledger.com)</a> —
+      provider-published RTP values with source links and check dates; and
+      <a href="https://www.casino-360.com/data" target="_blank" rel="noopener">Casino-360</a> —
+      four-level volatility classification. Both datasets CC BY 4.0.
+      A live slot.report API fallback is included for deployed domains; it returns HTTP 403 on localhost
+      since slot.report began verifying domains in September 2026.
     </p>
     <p class="muted">RTP is a long-run statistical average and does not predict individual session results.</p>
   </footer>
