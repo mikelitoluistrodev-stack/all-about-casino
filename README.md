@@ -2,9 +2,10 @@
 
 A zero-dependency browser tool to **research** online slots: search and filter
 ~2,900 games by RTP, volatility, and provider, with RTP **color tiers**
-(green = lowest house edge → red = worst value). It runs entirely from a local
-static server — no build step, no API key, and (thanks to a bundled data
-snapshot that refreshes itself weekly) it works offline too.
+(green = lowest house edge → red = worst value) — plus a **Session Tracker**
+that measures *your own* actual RTP from sessions you log yourself. It runs
+entirely from a local static server — no build step, no API key, and (thanks
+to a bundled data snapshot that refreshes itself weekly) it works offline too.
 
 > ⚠️ **This is a research/comparison tool, not a predictor.** RTP and volatility
 > are fixed mathematical properties of a game (long-run averages over millions of
@@ -24,6 +25,8 @@ snapshot that refreshes itself weekly) it works offline too.
   its source record.
 - **Conflict flags**: where two data sources disagree on a game's RTP, the
   card shows a ⚠ warning with the alternate figure — verify in-game.
+- **Session Tracker** (below): log your finished sessions and see your own
+  measured RTP vs the official figure, with an honest uncertainty band.
 - Volatility is shown only where a source publishes it (498 of 2,881 slots in
   the RTP Ledger/Casino-360 snapshot; more when slot.report enrichment is
   merged). "—" means *unknown*, not low. Unknown-volatility slots are not
@@ -33,6 +36,33 @@ snapshot that refreshes itself weekly) it works offline too.
 > be configured at different RTPs (e.g. 96.5% / 94.5% / 92.0%) per casino.
 > The in-game ⓘ panel at your casino shows the RTP configured for *your*
 > session; that number overrides everything here.
+
+## Session Tracker (measure your own actual RTP)
+At the bottom of the page. For each **finished** session, enter:
+game name (auto-completes from the dataset), spin count, total bet
+(turnover, ₱), total returned (₱). Optionally override the official RTP
+(e.g. the number from CasinoPlus's in-game ⓘ panel — useful for PG Soft /
+JILI games that aren't in the dataset) and the volatility category.
+
+For every session it computes, following the
+[UK Gambling Commission's method](https://www.gamblingcommission.gov.uk/licensees-and-businesses/guide/page/how-to-calculate-return-to-player-rtp):
+
+- **Your actual RTP** = total returned ÷ total bet × 100
+- **Uncertainty band**: ±1.96·σ/√spins (percentage points, 95% level), where σ
+  is the game's per-spin return volatility. The dataset carries volatility
+  *categories*, not σ, so σ is estimated per category (Low≈3, Medium≈5,
+  High≈7, Very high≈9, Extreme≈12; unknown uses 5.6, the Commission's
+  worked-example value) and labeled as assumed when applicable.
+- **Verdict**: whether your measured RTP is within normal variation of the
+  official figure for that sample size, or beyond it (check your inputs and
+  the in-game RTP). Small sessions produce very wide bands — that honestly
+  means *"too small to tell"*, which is most personal sessions: the
+  Commission's tolerance tables start at 50,000 games. Past spins never
+  change future odds; this measures what already happened, nothing more.
+
+Sessions are stored only in your browser (`localStorage`) — nothing is
+uploaded anywhere. Use **Delete** per session or **Clear all** to wipe them;
+clearing browser site data also removes them.
 
 ## Why bundled data instead of the live slot.report API?
 Originally this app fetched `https://slot.report/api/v1/slots.json` live. In
@@ -46,9 +76,10 @@ first — it works on `localhost` and offline — and keeps the live slot.report
 API only as a fallback for deployed domains that pass verification.
 
 ## Files
-- `index.html` — markup
+- `index.html` — markup (incl. Session Tracker form)
 - `styles.css` — styling (incl. RTP color tiers)
-- `app.js` — loads bundled data (fallback: live API), renders results
+- `app.js` — loads bundled data (fallback: live API), renders results,
+  Session Tracker logic
 - `data/slots.json` — bundled snapshot in `{meta, slots}` format; `meta`
   carries the "data as of" date and source list shown in the status pill
 - `scripts/build-data.py` — merges the open datasets into the snapshot

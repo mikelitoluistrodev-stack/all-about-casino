@@ -28,6 +28,17 @@ const els = {
   reset: document.getElementById("reset"),
   count: document.getElementById("count"),
   results: document.getElementById("results"),
+  sessGame: document.getElementById("sessGame"),
+  sessGameList: document.getElementById("sessGameList"),
+  sessSpins: document.getElementById("sessSpins"),
+  sessTurnover: document.getElementById("sessTurnover"),
+  sessReturned: document.getElementById("sessReturned"),
+  sessOfficial: document.getElementById("sessOfficial"),
+  sessVol: document.getElementById("sessVol"),
+  sessAdd: document.getElementById("sessAdd"),
+  sessSummary: document.getElementById("sessSummary"),
+  sessList: document.getElementById("sessList"),
+  sessClear: document.getElementById("sessClear"),
 };
 
 let SLOTS = [];
@@ -107,6 +118,139 @@ async function loadData() {
     "check your connection, and reload.</div>";
 }
 
+// --- Session Tracker: measure YOUR actual RTP from your own logged play ---
+// Actual RTP = total returned / total wagered (turnover), UK Gambling Commission
+// methodology. Uncertainty: 95% CI half-width = 1.96 * sigma / sqrt(spins) * 100
+// (percentage points), sigma = per-spin return std. dev. in stake units. Our
+// dataset has volatility *categories*, not sigma, so SIGMA_BY_SCORE is a rough
+// estimate per category (disclosed in the UI); unknown uses sigma=5.6, the
+// Gambling Commission's worked-example value.
+const SIGMA_BY_SCORE = { 1: 3, 2: 5, 3: 7, 4: 9, 5: 12 };
+const SESSION_KEY = "slotresearch.sessions.v1";
+
+function computeActualRtp(turnover, returned) {
+  if (!(turnover > 0) || returned == null || isNaN(returned)) return null;
+  return (returned / turnover) * 100;
+}
+
+function ciHalfwidthPp(sigma, spins) {
+  if (!(spins > 0)) return null;
+  return ((1.96 * sigma) / Math.sqrt(spins)) * 100;
+}
+
+function sampleSizeLabel(spins) {
+  if (!(spins > 0)) return "spin count unknown";
+  if (spins < 500) return "very small sample";
+  if (spins < 5000) return "small sample";
+  if (spins < 50000) return "moderate sample";
+  return "large sample";
+}
+
+function evaluateSession(s) {
+  const actual = computeActualRtp(s.turnover, s.returned);
+  const halfwidth = ciHalfwidthPp(s.sigma, s.spins);
+  let verdict;
+  if (actual == null) verdict = "Cannot compute — check turnover/returned values";
+  else if (s.official == null) verdict = "Actual RTP only — no official RTP to compare";
+  else if (halfwidth == null) verdict = "Add spin count to estimate uncertainty";
+  else if (Math.abs(actual - s.official) <= halfwidth) verdict = "Within normal variation for this sample size";
+  else if (actual > s.official) verdict = "Above official beyond typical variation — check inputs; past spins do not predict future spins";
+  else verdict = "Below official beyond typical variation — check inputs and the in-game RTP";
+  return { actualRtp: actual, halfwidthPp: halfwidth, verdict };
+}
+
+function fmtMoney(n) {
+  return "₱" + Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function loadSessions() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || []; } catch (_) { return []; }
+}
+
+function saveSessions(list) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(list)); } catch (_) { /* ignore */ }
+}
+
+function renderSessions() {
+  const list = loadSessions();
+  if (!list.length) {
+    els.sessSummary.textContent = "No sessions logged yet. Add your first finished session above.";
+    els.sessList.innerHTML = "";
+    return;
+  }
+  const totTurn = list.reduce((a, s) => a + (s.turnover || 0), 0);
+  const totRet = list.reduce((a, s) => a + (s.returned || 0), 0);
+  const totSpins = list.reduce((a, s) => a + (s.spins || 0), 0);
+  const overall = computeActualRtp(totTurn, totRet);
+  els.sessSummary.textContent =
+    `Sessions: ${list.length} · Spins: ${totSpins.toLocaleString()} · Total bet: ${fmtMoney(totTurn)} · ` +
+    `Total returned: ${fmtMoney(totRet)} · Overall actual RTP: ${overall != null ? overall.toFixed(2) + "%" : "—"}`;
+  els.sessList.innerHTML = list.map((s) => {
+    const ev = evaluateSession(s);
+    const band = ev.halfwidthPp != null
+      ? ` · ±${ev.halfwidthPp.toFixed(1)} pp (95%, σ≈${s.sigma}${s.sigmaAssumed ? " assumed" : ""}, ${sampleSizeLabel(s.spins)})`
+      : "";
+    return `
+    <div class="sess-item">
+      <div><strong>${escapeHtml(s.game)}</strong> · ${escapeHtml(s.date || "")} · ${s.spins ? s.spins.toLocaleString() + " spins" : "spins ?"} · bet ${fmtMoney(s.turnover)} → returned ${fmtMoney(s.returned)}</div>
+      <div>Your actual RTP: <b>${ev.actualRtp != null ? ev.actualRtp.toFixed(2) + "%" : "—"}</b> · Official: ${s.official != null ? s.official + "%" : "—"}${band}</div>
+      <div class="verdict">${escapeHtml(ev.verdict)}</div>
+      <div><button type="button" class="reset" data-del="${escapeHtml(s.id)}">Delete</button></div>
+    </div>`;
+  }).join("");
+  if (els.sessList.querySelectorAll) {
+    els.sessList.querySelectorAll("[data-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        saveSessions(loadSessions().filter((x) => x.id !== btn.getAttribute("data-del")));
+        renderSessions();
+      });
+    });
+  }
+}
+
+function addSession() {
+  const game = els.sessGame.value.trim() || "Unknown game";
+  const spins = els.sessSpins.value ? parseInt(els.sessSpins.value, 10) : null;
+  const turnover = parseFloat(els.sessTurnover.value);
+  const returned = parseFloat(els.sessReturned.value);
+  if (!(turnover > 0) || !(returned >= 0)) {
+    els.sessSummary.textContent = "Enter total bet (> 0) and total returned (≥ 0) to add a session.";
+    return;
+  }
+  let official = els.sessOfficial.value ? parseFloat(els.sessOfficial.value) : null;
+  const volRaw = els.sessVol.value;
+  let score = volRaw && volRaw !== "unknown" ? parseInt(volRaw, 10) : null;
+  if (official == null || (score == null && volRaw !== "unknown")) {
+    const hit = SLOTS.find((x) => (x.name || "").toLowerCase() === game.toLowerCase());
+    if (hit) {
+      if (official == null) official = hit.rtp;
+      if (score == null && volRaw !== "unknown") {
+        const sc = volScore(hit);
+        score = sc || null;
+      }
+    }
+  }
+  const session = {
+    id: Date.now() + "-" + Math.floor(Math.random() * 1e9),
+    date: new Date().toISOString().slice(0, 10),
+    game,
+    spins: spins > 0 ? spins : null,
+    turnover,
+    returned,
+    official: official != null && !isNaN(official) ? official : null,
+    score: score || null,
+  };
+  session.sigma = session.score ? SIGMA_BY_SCORE[session.score] : 5.6;
+  session.sigmaAssumed = !session.score;
+  const list = loadSessions();
+  list.unshift(session);
+  saveSessions(list);
+  renderSessions();
+  els.sessSpins.value = "";
+  els.sessTurnover.value = "";
+  els.sessReturned.value = "";
+}
+
 function init() {
   // Populate provider dropdown
   const providers = Array.from(new Set(SLOTS.map((s) => s.provider).filter(Boolean))).sort();
@@ -142,6 +286,17 @@ function init() {
     els.sort.value = "rtp-desc";
     render();
   });
+
+  // Session Tracker: datalist from dataset + button wiring
+  for (const s of SLOTS) {
+    const opt = document.createElement("option");
+    opt.value = s.name || "";
+    opt.label = `${s.name || ""} · ${s.provider || ""}${s.rtp != null ? " · " + s.rtp + "%" : ""}`;
+    els.sessGameList.appendChild(opt);
+  }
+  els.sessAdd.addEventListener("click", addSession);
+  els.sessClear.addEventListener("click", () => { saveSessions([]); renderSessions(); });
+  renderSessions();
 
   render();
 }

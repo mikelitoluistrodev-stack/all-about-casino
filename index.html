@@ -88,6 +88,57 @@
   </div>
   <main id="results" class="results"></main>
 
+  <section class="tracker">
+    <h2>Session Tracker — measure YOUR actual RTP</h2>
+    <p class="hint">
+      Log a finished session: Actual RTP = total returned ÷ total bet (the UK Gambling Commission's method).
+      The ± band is a rough 95% uncertainty estimate from your spin count — small sessions will show a very wide band,
+      which honestly means <em>too small to tell</em>. Past spins never change your next spin's odds.
+      Official RTP auto-fills from this tool's dataset when the game name matches; otherwise type the number
+      from the game's ⓘ panel at CasinoPlus. Volatility σ is estimated from its category (unknown = 5.6, the regulator's example value).
+      Sessions are stored only in your browser (localStorage) — nothing is uploaded.
+    </p>
+    <div class="sess-form">
+      <div class="field">
+        <label for="sessGame">Game</label>
+        <input id="sessGame" type="text" list="sessGameList" placeholder="e.g. Gates of Olympus" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="sessSpins">Spins</label>
+        <input id="sessSpins" type="number" min="1" step="1" placeholder="e.g. 500" />
+      </div>
+      <div class="field">
+        <label for="sessTurnover">Total bet (₱)</label>
+        <input id="sessTurnover" type="number" min="0" step="0.01" placeholder="e.g. 5000" />
+      </div>
+      <div class="field">
+        <label for="sessReturned">Total returned (₱)</label>
+        <input id="sessReturned" type="number" min="0" step="0.01" placeholder="e.g. 4700" />
+      </div>
+      <div class="field">
+        <label for="sessOfficial">Official RTP % (optional)</label>
+        <input id="sessOfficial" type="number" min="0" max="100" step="0.01" placeholder="dataset / in-game ⓘ" />
+      </div>
+      <div class="field">
+        <label for="sessVol">Volatility</label>
+        <select id="sessVol">
+          <option value="">Auto (from dataset)</option>
+          <option value="1">Low</option>
+          <option value="2">Medium</option>
+          <option value="3">High</option>
+          <option value="4">Very high</option>
+          <option value="5">Extreme</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
+      <button id="sessAdd" class="reset" type="button">Add session</button>
+      <button id="sessClear" class="reset" type="button">Clear all</button>
+    </div>
+    <div id="sessSummary" class="count" style="padding:0 0 6px"></div>
+    <div id="sessList"></div>
+    <datalist id="sessGameList"></datalist>
+  </section>
+
   <footer class="footer">
     <p>
       Slot data (bundled snapshot, works offline):
