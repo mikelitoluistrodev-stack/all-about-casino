@@ -150,3 +150,26 @@ input[type="range"] { width: 200px; accent-color: var(--accent); }
 }
 .footer a { color: var(--accent); }
 .footer .muted { color: var(--muted); margin-top: 4px; }
+
+/* RTP value tiers: color reflects house edge only (see legend in page). */
+.tier-great   { --tier: #22c55e; --tier-text: #4ade80; }
+.tier-good    { --tier: #84cc16; --tier-text: #a3e635; }
+.tier-average { --tier: #eab308; --tier-text: #facc15; }
+.tier-poor    { --tier: #f97316; --tier-text: #fb923c; }
+.tier-bad     { --tier: #ef4444; --tier-text: #f87171; }
+.tier-none    { --tier: #9aa3b2; --tier-text: #9aa3b2; }
+.rtp-val, .tier-label { color: var(--tier-text, inherit); }
+.tier-label { font-size: 11px; font-weight: 600; }
+
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 24px 10px; font-size: 12px; }
+.legend-title { color: var(--muted); font-weight: 600; }
+.legend-note { color: var(--muted); }
+.chip {
+  border: 1px solid var(--tier, var(--border));
+  color: var(--tier-text, var(--text));
+  background: var(--panel-2);
+  background: color-mix(in srgb, var(--tier, transparent) 14%, transparent);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 600;
+}

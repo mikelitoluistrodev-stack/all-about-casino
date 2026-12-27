@@ -201,12 +201,13 @@ function card(s) {
   const winStat = HAS_MAXWIN
     ? `<div class="stat"><span class="k">Max win</span><b>${s.max_win != null ? s.max_win.toLocaleString() + "×" : "—"}</b></div>`
     : "";
+  const t = rtpTier(s.rtp);
   return `
-    <article class="card">
+    <article class="card tier-${t.cls}">
       <h3>${escapeHtml(s.name || "Unknown")}</h3>
       <div class="provider">${escapeHtml(s.provider || "")}</div>
       <div class="stats">
-        <div class="stat"><span class="k">RTP</span><b>${s.rtp != null ? s.rtp + "%" : "—"}</b></div>
+        <div class="stat"><span class="k">RTP</span><b class="rtp-val tier-${t.cls}">${s.rtp != null ? s.rtp + "%" : "—"}</b><span class="tier-label tier-${t.cls}">${t.label}</span></div>
         <div class="stat"><span class="k">Volatility</span><b>${volBadge}</b></div>
         ${winStat}
       </div>
